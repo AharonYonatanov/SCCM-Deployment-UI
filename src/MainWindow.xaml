@@ -1,0 +1,126 @@
+<Window
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="OSD Front-End - Computer Setup"
+    Height="620" Width="760"
+    WindowStartupLocation="CenterScreen"
+    ResizeMode="NoResize"
+    Topmost="True"
+    Background="#F3F3F3"
+    FontFamily="Segoe UI">
+
+    <Window.Resources>
+        <Style TargetType="Label">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="#333333"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Height" Value="28"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Width" Value="120"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#1a4d8f"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Title / mode banner -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="SCCM OSD - Computer Setup" FontSize="22" FontWeight="Bold" Foreground="#1a4d8f"/>
+            <TextBlock x:Name="ModeBanner" Text="Mode: (detecting...)" FontSize="12" Foreground="#777777" Margin="0,4,0,0"/>
+        </StackPanel>
+
+        <!-- Hardware info -->
+        <Border Grid.Row="1" BorderBrush="#D0D0D0" BorderThickness="1" CornerRadius="4" Padding="14" Background="White" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="Detected Hardware Information" Style="{StaticResource SectionHeader}"/>
+                <Grid x:Name="InfoGrid">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="160"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="160"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Label Grid.Row="0" Grid.Column="0" Content="Manufacturer:"/>
+                    <TextBlock x:Name="TxtManufacturer" Grid.Row="0" Grid.Column="1" VerticalAlignment="Center" Text="-"/>
+                    <Label Grid.Row="0" Grid.Column="2" Content="Model:"/>
+                    <TextBlock x:Name="TxtModel" Grid.Row="0" Grid.Column="3" VerticalAlignment="Center" Text="-"/>
+
+                    <Label Grid.Row="1" Grid.Column="0" Content="Serial Number:"/>
+                    <TextBlock x:Name="TxtSerial" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Text="-"/>
+                    <Label Grid.Row="1" Grid.Column="2" Content="BIOS Version:"/>
+                    <TextBlock x:Name="TxtBios" Grid.Row="1" Grid.Column="3" VerticalAlignment="Center" Text="-"/>
+
+                    <Label Grid.Row="2" Grid.Column="0" Content="Current Name:"/>
+                    <TextBlock x:Name="TxtCurrentName" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" Text="-"/>
+                    <Label Grid.Row="2" Grid.Column="2" Content="Total RAM:"/>
+                    <TextBlock x:Name="TxtRam" Grid.Row="2" Grid.Column="3" VerticalAlignment="Center" Text="-"/>
+
+                    <Label Grid.Row="3" Grid.Column="0" Content="MAC Address(es):"/>
+                    <TextBlock x:Name="TxtMac" Grid.Row="3" Grid.Column="1" VerticalAlignment="Center" Text="-" TextWrapping="Wrap"/>
+                    <Label Grid.Row="3" Grid.Column="2" Content="Disk(s):"/>
+                    <TextBlock x:Name="TxtDisk" Grid.Row="3" Grid.Column="3" VerticalAlignment="Center" Text="-" TextWrapping="Wrap"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Input form -->
+        <Border Grid.Row="2" BorderBrush="#D0D0D0" BorderThickness="1" CornerRadius="4" Padding="14" Background="White">
+            <StackPanel>
+                <TextBlock Text="Target Computer Settings" Style="{StaticResource SectionHeader}"/>
+
+                <Label Content="New Computer Name:"/>
+                <TextBox x:Name="TxtComputerName"/>
+                <TextBlock x:Name="TxtNameError" Foreground="Red" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="Collapsed"/>
+                <TextBlock x:Name="TxtNameHint" Foreground="#777777" FontSize="11" Margin="0,4,0,12" TextWrapping="Wrap"/>
+
+                <Label Content="Target Organizational Unit (OU):"/>
+                <ComboBox x:Name="CmbOU" DisplayMemberPath="DisplayName"/>
+                <TextBlock x:Name="TxtOuError" Foreground="Red" FontSize="11" Margin="0,2,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Status line -->
+        <TextBlock x:Name="TxtStatus" Grid.Row="3" Foreground="#B00000" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap"/>
+
+        <!-- Buttons -->
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button x:Name="BtnCancel" Content="Cancel" Margin="0,0,10,0" Background="#E0E0E0"/>
+            <Button x:Name="BtnSubmit" Content="Continue" Background="#1a4d8f" Foreground="White"/>
+        </StackPanel>
+
+        <TextBlock Grid.Row="5" Text="This window is required to continue the deployment task sequence." FontSize="10" Foreground="#999999" Margin="0,10,0,0" HorizontalAlignment="Center"/>
+    </Grid>
+</Window>
