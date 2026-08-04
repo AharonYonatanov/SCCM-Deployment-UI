@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  OSD Front-End Configuration
+  ============================
+  This file is meant to be edited by an SCCM administrator - no PowerShell
+  knowledge required. It controls computer-name validation rules and the
+  list of OUs offered in the front-end UI.
+
+  EDITING NOTES:
+    - NamingRules/MaxLength        : maximum total length of the computer name (NetBIOS limit is 15).
+    - NamingRules/Prefix           : required literal prefix. Leave empty ("") to require no prefix.
+    - NamingRules/Pattern          : a .NET regular expression the FULL computer name must match.
+                                      This is the authoritative rule - Prefix/MaxLength/ForbiddenCharacters
+                                      are additional, human-readable checks shown to the technician,
+                                      but Pattern is always enforced too.
+    - NamingRules/ForbiddenCharacters : characters that are never allowed, shown individually in
+                                      the error message so technicians understand exactly what's wrong.
+    - OrganizationalUnits/OU       : each OU needs a friendly DisplayName (shown in the dropdown)
+                                      and the full DistinguishedName (written to OSDDomainOUName).
+                                      Add/remove/reorder <OU> entries as needed - order is preserved
+                                      in the dropdown.
+
+  The two sample OUs and rules below are EXAMPLES ONLY. Replace them with values
+  that match your Active Directory structure and naming convention before using
+  this in production.
+-->
+<OSDFrontEndSettings>
+  <NamingRules>
+    <MaxLength>15</MaxLength>
+    <Prefix>PC-</Prefix>
+    <!-- Full name must be PC- followed by 3-12 alphanumeric characters -->
+    <Pattern>^PC-[A-Za-z0-9]{3,12}$</Pattern>
+    <ForbiddenCharacters>space,\,/,:,*,?,&quot;,&lt;,&gt;,|,_</ForbiddenCharacters>
+  </NamingRules>
+
+  <OrganizationalUnits>
+    <OU DisplayName="Sales - Head Office" DistinguishedName="OU=Sales,OU=Workstations,DC=contoso,DC=com" />
+    <OU DisplayName="Warehouse - Building B" DistinguishedName="OU=Warehouse,OU=Workstations,DC=contoso,DC=com" />
+    <OU DisplayName="IT Department" DistinguishedName="OU=IT,OU=Workstations,DC=contoso,DC=com" />
+  </OrganizationalUnits>
+</OSDFrontEndSettings>
