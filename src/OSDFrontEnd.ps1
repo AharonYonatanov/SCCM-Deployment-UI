@@ -118,26 +118,45 @@ function Get-Settings {
         throw "Configuration file '$Path' is missing the root <OSDFrontEndSettings> element."
     }
 
-    $namingNode = $root.NamingRules
-    if (-not $namingNode) {
-        throw "Configuration file '$Path' is missing the <NamingRules> section."
+    $namingProfilesNode = $root.NamingProfiles
+    if (-not $namingProfilesNode -or -not $namingProfilesNode.Profile) {
+        throw "Configuration file '$Path' is missing the <NamingProfiles> section (with at least one <Profile> element). Note: the older single <NamingRules> format is no longer supported - see README.md for the migration example."
     }
 
-    $maxLength = 15
-    if ($namingNode.MaxLength) { [void][int]::TryParse($namingNode.MaxLength, [ref]$maxLength) }
+    $profiles = @()
+    foreach ($p in @($namingProfilesNode.Profile)) {
+        $deviceType = [string]$p.DeviceType
+        if ([string]::IsNullOrWhiteSpace($deviceType)) {
+            throw "Each <Profile> entry under <NamingProfiles> must have a non-empty DeviceType attribute."
+        }
 
-    $pattern = $namingNode.Pattern
-    if ([string]::IsNullOrWhiteSpace($pattern)) {
-        throw "Configuration file '$Path' <NamingRules><Pattern> must not be empty."
+        $maxLength = 15
+        if ($p.MaxLength) { [void][int]::TryParse($p.MaxLength, [ref]$maxLength) }
+
+        $pattern = [string]$p.Pattern
+        if ([string]::IsNullOrWhiteSpace($pattern)) {
+            throw "Profile '$deviceType': <Pattern> must not be empty."
+        }
+        try { [void][regex]::new($pattern) } catch { throw "Profile '$deviceType': Pattern '$pattern' is not a valid regular expression: $($_.Exception.Message)" }
+
+        $prefix = [string]$p.Prefix
+        $forbiddenRaw = [string]$p.ForbiddenCharacters
+        $forbiddenList = @()
+        if (-not [string]::IsNullOrWhiteSpace($forbiddenRaw)) {
+            $forbiddenList = $forbiddenRaw -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }
+        }
+
+        $profiles += [pscustomobject]@{
+            DeviceType          = $deviceType
+            MaxLength           = $maxLength
+            Prefix              = $prefix
+            Pattern             = $pattern
+            ForbiddenCharacters = $forbiddenList
+        }
     }
-    # Validate regex compiles
-    try { [void][regex]::new($pattern) } catch { throw "NamingRules Pattern '$pattern' is not a valid regular expression: $($_.Exception.Message)" }
 
-    $prefix = [string]$namingNode.Prefix
-    $forbiddenRaw = [string]$namingNode.ForbiddenCharacters
-    $forbiddenList = @()
-    if (-not [string]::IsNullOrWhiteSpace($forbiddenRaw)) {
-        $forbiddenList = $forbiddenRaw -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }
+    if (-not ($profiles | Where-Object { $_.DeviceType -eq 'Default' })) {
+        throw "Configuration file '$Path' must contain a <Profile DeviceType=""Default"" ...> entry to use as a fallback."
     }
 
     $ouNode = $root.OrganizationalUnits
@@ -156,18 +175,15 @@ function Get-Settings {
     }
 
     return [pscustomobject]@{
-        MaxLength           = $maxLength
-        Prefix              = $prefix
-        Pattern             = $pattern
-        ForbiddenCharacters = $forbiddenList
-        OUs                 = $ous
+        NamingProfiles = $profiles
+        OUs            = $ous
     }
 }
 
 try {
     $Settings = Get-Settings -Path $ConfigPath
-    Write-Log ("Loaded settings: MaxLength={0}, Prefix='{1}', Pattern='{2}', ForbiddenChars=[{3}], OUCount={4}" -f `
-        $Settings.MaxLength, $Settings.Prefix, $Settings.Pattern, ($Settings.ForbiddenCharacters -join ' '), $Settings.OUs.Count)
+    Write-Log ("Loaded settings: NamingProfiles=[{0}], OUCount={1}" -f `
+        (($Settings.NamingProfiles | ForEach-Object { $_.DeviceType }) -join ', '), $Settings.OUs.Count)
 }
 catch {
     Write-Log "FATAL: $($_.Exception.Message)" -Level ERROR
@@ -251,6 +267,42 @@ Write-Log ("Hardware info: Manufacturer='{0}' Model='{1}' Serial='{2}' Bios='{3}
     $HwInfo.Manufacturer, $HwInfo.Model, $HwInfo.Serial, $HwInfo.Bios, $HwInfo.CurrentName, $HwInfo.Ram, $HwInfo.Mac, $HwInfo.Disk)
 
 # ---------------------------------------------------------------------------
+# Device type auto-detection (chassis type via WMI)
+# ---------------------------------------------------------------------------
+# Standard SMBIOS chassis type codes (Win32_SystemEnclosure.ChassisTypes).
+$script:LaptopChassisCodes = @(8, 9, 10, 11, 12, 14, 18, 21)
+$script:DesktopChassisCodes = @(3, 4, 5, 6, 7, 15, 16)
+
+function Get-AutoDetectedDeviceType {
+    param([pscustomobject[]]$Profiles)
+
+    $enclosure = Get-SafeWmi -ClassName 'Win32_SystemEnclosure'
+    if (-not $enclosure -or -not $enclosure.ChassisTypes -or $enclosure.ChassisTypes.Count -eq 0) {
+        Write-Log "Chassis type detection: Win32_SystemEnclosure unavailable or empty - defaulting to 'Default' profile." -Level WARN
+        return 'Default'
+    }
+
+    $code = [int]($enclosure.ChassisTypes | Select-Object -First 1)
+    Write-Log "Chassis type detection: ChassisTypes code = $code"
+
+    $detected = 'Default'
+    if ($script:LaptopChassisCodes -contains $code) { $detected = 'Laptop' }
+    elseif ($script:DesktopChassisCodes -contains $code) { $detected = 'Desktop' }
+    else { Write-Log "Chassis code $code did not match known Laptop/Desktop codes - defaulting to 'Default' profile." -Level WARN }
+
+    # Only honor the detection if a matching profile actually exists in config; otherwise fall back.
+    if ($detected -ne 'Default' -and -not ($Profiles | Where-Object { $_.DeviceType -eq $detected })) {
+        Write-Log "Detected device type '$detected' has no matching <Profile> in config - defaulting to 'Default' profile." -Level WARN
+        $detected = 'Default'
+    }
+
+    return $detected
+}
+
+$AutoDetectedDeviceType = Get-AutoDetectedDeviceType -Profiles $Settings.NamingProfiles
+Write-Log "Auto-detected device type: $AutoDetectedDeviceType"
+
+# ---------------------------------------------------------------------------
 # Computer name validation
 # ---------------------------------------------------------------------------
 function Test-ComputerName {
@@ -319,23 +371,25 @@ catch {
 }
 
 # Resolve named elements
-$ModeBanner      = $Window.FindName('ModeBanner')
-$TxtManufacturer = $Window.FindName('TxtManufacturer')
-$TxtModel        = $Window.FindName('TxtModel')
-$TxtSerial       = $Window.FindName('TxtSerial')
-$TxtBios         = $Window.FindName('TxtBios')
-$TxtCurrentName  = $Window.FindName('TxtCurrentName')
-$TxtRam          = $Window.FindName('TxtRam')
-$TxtMac          = $Window.FindName('TxtMac')
-$TxtDisk         = $Window.FindName('TxtDisk')
-$TxtComputerName = $Window.FindName('TxtComputerName')
-$TxtNameError    = $Window.FindName('TxtNameError')
-$TxtNameHint     = $Window.FindName('TxtNameHint')
-$CmbOU           = $Window.FindName('CmbOU')
-$TxtOuError      = $Window.FindName('TxtOuError')
-$TxtStatus       = $Window.FindName('TxtStatus')
-$BtnCancel       = $Window.FindName('BtnCancel')
-$BtnSubmit       = $Window.FindName('BtnSubmit')
+$ModeBanner       = $Window.FindName('ModeBanner')
+$TxtManufacturer  = $Window.FindName('TxtManufacturer')
+$TxtModel         = $Window.FindName('TxtModel')
+$TxtSerial        = $Window.FindName('TxtSerial')
+$TxtBios          = $Window.FindName('TxtBios')
+$TxtCurrentName   = $Window.FindName('TxtCurrentName')
+$TxtRam           = $Window.FindName('TxtRam')
+$TxtMac           = $Window.FindName('TxtMac')
+$TxtDisk          = $Window.FindName('TxtDisk')
+$CmbDeviceType    = $Window.FindName('CmbDeviceType')
+$TxtDeviceTypeHint = $Window.FindName('TxtDeviceTypeHint')
+$TxtComputerName  = $Window.FindName('TxtComputerName')
+$TxtNameError     = $Window.FindName('TxtNameError')
+$TxtNameHint      = $Window.FindName('TxtNameHint')
+$CmbOU            = $Window.FindName('CmbOU')
+$TxtOuError       = $Window.FindName('TxtOuError')
+$TxtStatus        = $Window.FindName('TxtStatus')
+$BtnCancel        = $Window.FindName('BtnCancel')
+$BtnSubmit        = $Window.FindName('BtnSubmit')
 
 # Populate mode banner & hardware info
 $ModeBanner.Text = "Mode: $RunModeLabel"
@@ -348,9 +402,29 @@ $TxtRam.Text          = $HwInfo.Ram
 $TxtMac.Text          = $HwInfo.Mac
 $TxtDisk.Text         = $HwInfo.Disk
 
-$TxtNameHint.Text = "Rules: max $($Settings.MaxLength) chars" + `
-    $(if ($Settings.Prefix) { ", must start with '$($Settings.Prefix)'" } else { '' }) + `
-    $(if ($Settings.ForbiddenCharacters.Count -gt 0) { ", forbidden: $($Settings.ForbiddenCharacters -join ' ')" } else { '' })
+# Device type dropdown: populated dynamically from config, "Default" always last for a natural UX.
+$orderedProfiles = @($Settings.NamingProfiles | Where-Object { $_.DeviceType -ne 'Default' }) + `
+    @($Settings.NamingProfiles | Where-Object { $_.DeviceType -eq 'Default' })
+foreach ($prof in $orderedProfiles) { [void]$CmbDeviceType.Items.Add($prof) }
+
+$autoIndex = 0
+for ($i = 0; $i -lt $CmbDeviceType.Items.Count; $i++) {
+    if ($CmbDeviceType.Items[$i].DeviceType -eq $AutoDetectedDeviceType) { $autoIndex = $i; break }
+}
+$CmbDeviceType.SelectedIndex = $autoIndex
+
+function Get-SelectedProfile {
+    if ($CmbDeviceType.SelectedItem) { return $CmbDeviceType.SelectedItem }
+    return ($Settings.NamingProfiles | Where-Object { $_.DeviceType -eq 'Default' } | Select-Object -First 1)
+}
+
+function Update-NameHint {
+    $profile = Get-SelectedProfile
+    $TxtNameHint.Text = "Rules ($($profile.DeviceType)): max $($profile.MaxLength) chars" + `
+        $(if ($profile.Prefix) { ", must start with '$($profile.Prefix)'" } else { '' }) + `
+        $(if ($profile.ForbiddenCharacters.Count -gt 0) { ", forbidden: $($profile.ForbiddenCharacters -join ' ')" } else { '' })
+}
+Update-NameHint
 
 # Pre-fill current name as a convenience default if it already matches conventions loosely
 if ($HwInfo.CurrentName -and $HwInfo.CurrentName -ne '-') {
@@ -368,9 +442,10 @@ $script:FinalComputerName = $null
 $script:FinalOuDn = $null
 
 function Update-SubmitState {
-    # Live validation feedback as the technician types / selects.
+    # Live validation feedback as the technician types / selects / changes device type.
+    $profile = Get-SelectedProfile
     $name = $TxtComputerName.Text
-    $nameErrors = if ([string]::IsNullOrWhiteSpace($name)) { @() } else { Test-ComputerName -Name $name -Rules $Settings }
+    $nameErrors = if ([string]::IsNullOrWhiteSpace($name)) { @() } else { Test-ComputerName -Name $name -Rules $profile }
 
     if ($nameErrors.Count -gt 0) {
         $TxtNameError.Text = ($nameErrors -join "`n")
@@ -386,6 +461,10 @@ function Update-SubmitState {
 
 $TxtComputerName.Add_TextChanged({ Update-SubmitState })
 $CmbOU.Add_SelectionChanged({ Update-SubmitState })
+$CmbDeviceType.Add_SelectionChanged({
+    Update-NameHint
+    Update-SubmitState
+})
 
 $BtnCancel.Add_Click({
     $script:DialogResultOk = $false
@@ -394,8 +473,9 @@ $BtnCancel.Add_Click({
 
 $BtnSubmit.Add_Click({
     $TxtStatus.Text = ''
+    $profile = Get-SelectedProfile
     $name = $TxtComputerName.Text.Trim()
-    $nameErrors = Test-ComputerName -Name $name -Rules $Settings
+    $nameErrors = Test-ComputerName -Name $name -Rules $profile
 
     $ouSelected = $CmbOU.SelectedItem
     $ouValid = $null -ne $ouSelected
@@ -417,6 +497,7 @@ $BtnSubmit.Add_Click({
         return
     }
 
+    Write-Log "Submitting with device type profile '$($profile.DeviceType)' (auto-detected was '$AutoDetectedDeviceType')."
     $script:FinalComputerName = $name
     $script:FinalOuDn = $ouSelected.DistinguishedName
     $script:DialogResultOk = $true

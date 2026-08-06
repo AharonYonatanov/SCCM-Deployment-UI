@@ -7,31 +7,55 @@
   list of OUs offered in the front-end UI.
 
   EDITING NOTES:
-    - NamingRules/MaxLength        : maximum total length of the computer name (NetBIOS limit is 15).
-    - NamingRules/Prefix           : required literal prefix. Leave empty ("") to require no prefix.
-    - NamingRules/Pattern          : a .NET regular expression the FULL computer name must match.
-                                      This is the authoritative rule - Prefix/MaxLength/ForbiddenCharacters
-                                      are additional, human-readable checks shown to the technician,
-                                      but Pattern is always enforced too.
-    - NamingRules/ForbiddenCharacters : characters that are never allowed, shown individually in
-                                      the error message so technicians understand exactly what's wrong.
+    - NamingProfiles/Profile       : one <Profile> element per device-type naming convention.
+                                      Attributes:
+                                        DeviceType          - unique key for this profile (e.g. Laptop, Desktop,
+                                                              Default, or any custom name you invent - it's just
+                                                              a label shown in the UI dropdown and used to match
+                                                              against auto-detected chassis type, see below).
+                                        Prefix              - required literal prefix. Leave "" to require none.
+                                        Pattern             - a .NET regular expression the FULL computer name
+                                                              must match. This is the authoritative rule -
+                                                              Prefix/MaxLength/ForbiddenCharacters are additional,
+                                                              human-readable checks shown to the technician, but
+                                                              Pattern is always enforced too.
+                                        MaxLength           - maximum total length of the computer name
+                                                              (NetBIOS hard limit is 15).
+                                        ForbiddenCharacters - comma-separated characters that are never allowed
+                                                              (use the literal word "space" for a space character),
+                                                              shown individually in error messages.
+                                      A profile with DeviceType="Default" is MANDATORY - it is used whenever the
+                                      auto-detected (or, if WMI detection fails, assumed) device type does not
+                                      match any other profile you've defined. Add, remove, rename, or reorder
+                                      <Profile> entries freely; order is preserved in the "Device Type" dropdown
+                                      in the UI (Default is always pinned last regardless of position, so the
+                                      dropdown reads naturally).
     - OrganizationalUnits/OU       : each OU needs a friendly DisplayName (shown in the dropdown)
                                       and the full DistinguishedName (written to OSDDomainOUName).
                                       Add/remove/reorder <OU> entries as needed - order is preserved
                                       in the dropdown.
 
-  The two sample OUs and rules below are EXAMPLES ONLY. Replace them with values
-  that match your Active Directory structure and naming convention before using
-  this in production.
+  DEVICE TYPE AUTO-DETECTION:
+    The script reads Win32_SystemEnclosure.ChassisTypes and auto-selects "Laptop" if the chassis
+    code is one of 8,9,10,11,12,14,18,21, or "Desktop" if it's one of 3,4,5,6,7,15,16. Any other
+    code, or a failed/empty WMI query, falls back to the "Default" profile. The technician can
+    always override this in the UI before submitting - whichever profile is selected in the
+    dropdown at submit time is what's enforced, not the auto-detected one.
+
+  The example profiles/OUs below are EXAMPLES ONLY. Replace them with values that match your
+  Active Directory structure and naming convention before using this in production.
+
+  BACKWARD COMPATIBILITY: earlier versions of this tool used a single <NamingRules> block instead
+  of <NamingProfiles>. That format is no longer read by the script - migrate any existing
+  <NamingRules> block to a <NamingProfiles><Profile DeviceType="Default" .../></NamingProfiles>
+  as shown below (see README.md for details).
 -->
 <OSDFrontEndSettings>
-  <NamingRules>
-    <MaxLength>15</MaxLength>
-    <Prefix>PC-</Prefix>
-    <!-- Full name must be PC- followed by 3-12 alphanumeric characters -->
-    <Pattern>^PC-[A-Za-z0-9]{3,12}$</Pattern>
-    <ForbiddenCharacters>space,\,/,:,*,?,&quot;,&lt;,&gt;,|,_</ForbiddenCharacters>
-  </NamingRules>
+  <NamingProfiles>
+    <Profile DeviceType="Laptop" Prefix="LAP-" Pattern="^LAP-[A-Za-z0-9]{3,11}$" MaxLength="15" ForbiddenCharacters="space,\,/,:,*,?,&quot;,&lt;,&gt;,|,_" />
+    <Profile DeviceType="Desktop" Prefix="DSK-" Pattern="^DSK-[A-Za-z0-9]{3,11}$" MaxLength="15" ForbiddenCharacters="space,\,/,:,*,?,&quot;,&lt;,&gt;,|,_" />
+    <Profile DeviceType="Default" Prefix="PC-" Pattern="^PC-[A-Za-z0-9]{3,12}$" MaxLength="15" ForbiddenCharacters="space,\,/,:,*,?,&quot;,&lt;,&gt;,|,_" />
+  </NamingProfiles>
 
   <OrganizationalUnits>
     <OU DisplayName="Sales - Head Office" DistinguishedName="OU=Sales,OU=Workstations,DC=contoso,DC=com" />
