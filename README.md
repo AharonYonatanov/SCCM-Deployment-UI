@@ -129,11 +129,17 @@ logs why. This is all best-effort and logged; it never blocks the UI from
 opening.
 
 The "Device Type" dropdown in the UI is pre-selected to the auto-detected
-profile but is always **editable by the technician**. Changing it immediately:
+profile but is always **editable by the technician** - this is intentional,
+since auto-detection is best-effort and a technician may know better (e.g. a
+docking-station desktop replacement that reports a laptop chassis). Changing
+it immediately:
 - Updates the naming-rule hint text under the computer name field (prefix,
   pattern, max length, forbidden characters for the newly selected profile).
 - Re-validates whatever computer name is currently typed against the new
   profile's rules, updating/clearing the error message live.
+- Shows an explicit, visible warning under the dropdown whenever the current
+  selection differs from what was auto-detected, so overriding it is never
+  silent.
 
 Whichever profile is selected in the dropdown **at the moment Continue is
 clicked** is what gets enforced and logged - not necessarily the
