@@ -382,6 +382,7 @@ $TxtMac           = $Window.FindName('TxtMac')
 $TxtDisk          = $Window.FindName('TxtDisk')
 $CmbDeviceType    = $Window.FindName('CmbDeviceType')
 $TxtDeviceTypeHint = $Window.FindName('TxtDeviceTypeHint')
+$TxtDeviceTypeOverrideWarning = $Window.FindName('TxtDeviceTypeOverrideWarning')
 $TxtComputerName  = $Window.FindName('TxtComputerName')
 $TxtNameError     = $Window.FindName('TxtNameError')
 $TxtNameHint      = $Window.FindName('TxtNameHint')
@@ -423,6 +424,15 @@ function Update-NameHint {
     $TxtNameHint.Text = "Rules ($($profile.DeviceType)): max $($profile.MaxLength) chars" + `
         $(if ($profile.Prefix) { ", must start with '$($profile.Prefix)'" } else { '' }) + `
         $(if ($profile.ForbiddenCharacters.Count -gt 0) { ", forbidden: $($profile.ForbiddenCharacters -join ' ')" } else { '' })
+
+    # Explicit visible warning whenever the technician has overridden the auto-detected profile,
+    # so it's never a silent switch of the enforced naming rules.
+    if ($profile.DeviceType -ne $AutoDetectedDeviceType) {
+        $TxtDeviceTypeOverrideWarning.Text = "Note: this overrides the auto-detected device type ('$AutoDetectedDeviceType'). Naming rules for '$($profile.DeviceType)' will be enforced instead."
+        $TxtDeviceTypeOverrideWarning.Visibility = 'Visible'
+    } else {
+        $TxtDeviceTypeOverrideWarning.Visibility = 'Collapsed'
+    }
 }
 Update-NameHint
 
