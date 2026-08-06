@@ -101,6 +101,10 @@
             <StackPanel>
                 <TextBlock Text="Target Computer Settings" Style="{StaticResource SectionHeader}"/>
 
+                <Label Content="Device Type / סוג מכשיר:"/>
+                <ComboBox x:Name="CmbDeviceType" DisplayMemberPath="DeviceType"/>
+                <TextBlock x:Name="TxtDeviceTypeHint" Foreground="#777777" FontSize="11" Margin="0,4,0,12" TextWrapping="Wrap"/>
+
                 <Label Content="New Computer Name:"/>
                 <TextBox x:Name="TxtComputerName"/>
                 <TextBlock x:Name="TxtNameError" Foreground="Red" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="Collapsed"/>
